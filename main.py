@@ -3,7 +3,12 @@ import sys
 import json
 import logging
 import argparse
+import datetime
 from typing import Dict, Any
+
+# Google Cloud Imports
+from google.cloud import bigquery
+from google.api_core.exceptions import GoogleAPIError
 
 # Import Agents
 from agents.ingestion_agent import IngestionAgent
@@ -34,6 +39,21 @@ class BikeShieldPipeline:
         self.anomaly = AnomalyAgent()
         self.policy = PolicyAgent()
         self.investigator = InvestigatorAgent()
+        
+        # BigQuery Setup
+        self.project_id = os.getenv("GCP_PROJECT_ID")
+        self.bq_client = None
+        self.dataset_id = "bikeshield_analytics"
+        self.table_id = "claims_log"
+        
+        if self.project_id:
+            try:
+                self.bq_client = bigquery.Client(project=self.project_id)
+                logger.info(f"Connected to BigQuery: {self.project_id}")
+            except Exception as e:
+                logger.warning(f"BigQuery Connection Failed: {e}")
+        else:
+            logger.warning("GCP_PROJECT_ID missing. BigQuery logging disabled.")
 
     def run(self, image_path: str) -> Dict[str, Any]:
         """
@@ -44,7 +64,7 @@ class BikeShieldPipeline:
             logger.error(error_msg)
             return {"error": error_msg}
 
-        pipeline_result = {"input_file": image_path}
+        pipeline_result = {"input_file": image_path, "timestamp": datetime.datetime.now().isoformat()}
 
         try:
             # --- Step 1: Ingestion & Normalization ---
@@ -85,11 +105,54 @@ class BikeShieldPipeline:
             pipeline_result["investigation"] = investigation_result
 
             logger.info("=== PIPELINE COMPLETE ===")
+            
+            # --- Step 6: Logging to BigQuery ---
+            self.log_to_bigquery(pipeline_result)
+            
             return pipeline_result
 
         except Exception as e:
             logger.critical(f"Pipeline crashed: {e}", exc_info=True)
             return {"error": str(e)}
+
+    def log_to_bigquery(self, result: Dict[str, Any]):
+        """Streams the structured result to BigQuery."""
+        if not self.bq_client:
+            logger.info("Skipping BigQuery logging (No Client).")
+            return
+
+        try:
+            # Extract key metrics for structured columns
+            bike_model = result.get("parsing", {}).get("bike_model", "Unknown")
+            total_claimed = result.get("payout", {}).get("summary", {}).get("total_claimed_amount", 0.0)
+            total_payable = result.get("payout", {}).get("summary", {}).get("total_payable_amount", 0.0)
+            verdict = result.get("investigation", {}).get("final_recommendation", "REVIEW")
+            
+            # Prepare row
+            row = {
+                "timestamp": datetime.datetime.now().isoformat(),
+                "bike_model": bike_model,
+                "total_claimed": float(total_claimed),
+                "total_payable": float(total_payable),
+                "verdict": verdict,
+                "full_json": json.dumps(result) # Store full blob for deep debugging
+            }
+            
+            table_ref = f"{self.project_id}.{self.dataset_id}.{self.table_id}"
+            
+            # Note: In production, ensure Dataset/Table exists. 
+            # consistently creating datasets in code can be slow/risky, better to use Terraform.
+            # For this pilot, we just try to insert.
+            
+            errors = self.bq_client.insert_rows_json(table_ref, [row])
+            
+            if errors:
+                logger.error(f"BigQuery Insert Errors: {errors}")
+            else:
+                logger.info(f"Successfully logged claim to {table_ref}")
+
+        except Exception as e:
+            logger.error(f"Failed to log to BigQuery: {e}")
 
 def main():
     parser = argparse.ArgumentParser(description="BikeShield Claims Processing Pipeline")
