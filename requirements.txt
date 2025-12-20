@@ -3,7 +3,7 @@ google-cloud-aiplatform
 google-cloud-bigquery
 Pillow
 python-dotenv
-streamlit
+streamlit>=1.35.0
 fastapi
 uvicorn
 python-multipart

@@ -18,6 +18,20 @@ class EmailAgent:
         self.sender_email = os.getenv("EMAIL_USER")
         self.sender_password = os.getenv("EMAIL_PASSWORD")
 
+    def format_as_html(self, text):
+        """Converts basic Markdown to HTML."""
+        import re
+        html = text
+        # Headers ## -> <h3>
+        html = re.sub(r'#{2,}\s+(.*)', r'<h3>\1</h3>', html)
+        # Bold **text** -> <b>text</b>
+        html = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', html)
+        # Lists * item -> <li>item</li> (Simple bullet)
+        html = re.sub(r'^\*\s+(.*)', r'<li>\1</li>', html, flags=re.MULTILINE)
+        # Newlines -> <br>
+        html = html.replace('\n', '<br>')
+        return html
+
     def send_report(self, recipient_email, report_data):
         """
         Sends the investigation report to the recipient.
@@ -36,8 +50,20 @@ class EmailAgent:
             verdict = report_data.get('investigation', {}).get('final_recommendation', 'REVIEW')
             payable = report_data.get('payout', {}).get('summary', {}).get('final_payable_amount', 0)
             
+            raw_report = report_data.get('investigation', {}).get('investigation_report', 'No details available.')
+            formatted_report = self.format_as_html(raw_report)
+
             html_body = f"""
             <html>
+            <head>
+                <style>
+                    body {{ font-family: Arial, sans-serif; line-height: 1.6; }}
+                    h3 {{ color: #2c3e50; border-bottom: 2px solid #eee; padding-bottom: 5px; }}
+                    li {{ margin-bottom: 5px; }}
+                    b {{ color: #333; }}
+                    .report-container {{ background-color: #f9f9f9; padding: 20px; border-radius: 5px; border: 1px solid #ddd; }}
+                </style>
+            </head>
             <body>
                 <h2>🛡️ BikeShield Investigation Report</h2>
                 <p>Hello,</p>
@@ -51,9 +77,9 @@ class EmailAgent:
                 </ul>
 
                 <h3>Full Report</h3>
-                <pre style="background-color: #f4f4f4; padding: 10px;">
-{report_data.get('investigation', {}).get('investigation_report', 'No details available.')}
-                </pre>
+                <div class="report-container">
+                    {formatted_report}
+                </div>
                 
                 <p>Regards,<br>BikeShield AI Team</p>
             </body>
