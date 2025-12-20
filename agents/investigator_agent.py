@@ -62,17 +62,17 @@ class InvestigatorAgent:
             Task:
             Write a professional "Claims Investigation Report" in Markdown format.
             
+            Rules for Recommendation:
+            - If NO anomalies (Verified): Recommend "APPROVE SETTLEMENT".
+            - If Minor Inflation (< 20%): Recommend "APPROVE PARTIAL SETTLEMENT" (We pay the verified amount).
+            - If MAJOR Inflation (> 50%) or Tampering: Recommend "FLAG FOR FRAUD" or "REJECT CLAIM".
+            
             Structure:
-            1. **Executive Summary**: One sentence verdict (e.g., "Partial Fraud Detected - Savings of X%").
-            2. **Key Findings**:
-               - Highlight specifically which parts were inflated and by how much.
-               - Mention the external sources found (e.g., "Found on Amazon/Flipkart").
-            3. **Policy Application**:
-               - Briefly confirm depreciation was applied correctly (mentioning material types).
-            4. **Financial Recommendation**:
-               - State the Original Claimed Amount vs. The Calculator Payable Amount.
-               - Calculate the Total Savings.
-            5. **Final Recommendation**: "APPROVE SETTLEMENT" or "REJECT CLAIM" or "SEND FOR FIELD INVESTIGATION".
+            1. **Executive Summary**: One sentence verdict.
+            2. **Key Findings**: Highlight inflated parts.
+            3. **Policy Application**: Confirm depreciation.
+            4. **Financial Recommendation**: Original vs Payable vs Savings.
+            5. **Final Recommendation**: One of the statuses above.
             
             Tone: Professional, Objective, Fact-based.
             """
@@ -94,11 +94,14 @@ class InvestigatorAgent:
 
     def _extract_recommendation(self, text):
         """Simple helper to extract the final verdict."""
-        if "APPROVE SETTLEMENT" in text:
+        upper_text = text.upper()
+        if "REJECT" in upper_text or "FRAUD" in upper_text:
+            return "REJECT / FRAUD"
+        elif "PARTIAL" in upper_text:
+            return "PARTIAL APPROVE"
+        elif "APPROVE" in upper_text:
             return "APPROVE"
-        elif "REJECT CLAIM" in text:
-            return "REJECT"
-        elif "FIELD INVESTIGATION" in text:
+        elif "INVESTIGATE" in upper_text:
             return "INVESTIGATE"
         return "REVIEW"
 
