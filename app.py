@@ -179,8 +179,10 @@ if uploaded_file is not None:
                             email_status = orchestrator.email.send_report(recipient_email, pipeline_result)
                             if email_status.get("status") == "Success":
                                 st.toast("Email sent successfully! 📧")
+                            elif email_status.get("status") == "Skipped":
+                                st.warning(f"Email Skipped: {email_status.get('reason')} (Check Environment Variables)")
                             else:
-                                st.error(f"Email failed: {email_status.get('error')}")
+                                st.error(f"Email failed: {email_status.get('error', 'Unknown Error')}")
 
                 except Exception as e:
                     st.error(f"Pipeline Error: {e}")
