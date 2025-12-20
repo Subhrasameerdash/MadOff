@@ -45,12 +45,18 @@ class AnomalyAgent:
             bike_model = extracted_data.get("bike_model", "Unknown Bike")
             line_items = extracted_data.get("line_items", [])
             
-            logger.info(f"Starting Anomaly Detection for {bike_model}...")
+            logger.info(f"Starting Anomaly Detection for {bike_model}. Total Line Items: {len(line_items)}")
             
             parts_to_check = [item for item in line_items if item.get("type") == "Part"]
             
+            # FALLBACK: If strict filtering returns nothing, check everything!
+            if not parts_to_check and line_items:
+                logger.warning("No items tagged as 'Part'. Falling back to auditing ALL line items.")
+                parts_to_check = line_items
+            
             if not parts_to_check:
-                return {"status": "Skipped", "reason": "No parts to verify"}
+                logger.warning("Skipped: No parts to verify (List empty).")
+                return {"status": "Skipped", "reason": "No parts to verify", "audit_report": []}
     
             parts_list_str = json.dumps(parts_to_check, indent=2)
             
