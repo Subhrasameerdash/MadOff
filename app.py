@@ -112,6 +112,11 @@ if uploaded_file is not None:
                     if "error" in parsing_result:
                         st.error(parsing_result['error'])
                         st.stop()
+                    
+                    if not parsing_result.get('line_items'):
+                        st.warning("⚠️ No items detected! The image might be too blurry or low resolution. Please try a clearer picture.")
+                        # We don't stop, we let it flow (it will result in 0 audit), but at least the user knows why.
+                        
                     completion_status("parse")
                     
                     # Display Parsed Items
