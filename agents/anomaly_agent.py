@@ -23,9 +23,9 @@ class AnomalyAgent:
             vertexai.init(project=self.project_id, location=self.location)
             
             # Define Google Search Tool for Grounding (Vertex AI SDK)
-            self.grounding_tool = Tool.from_google_search_retrieval(
-                google_search_retrieval=grounding.GoogleSearchRetrieval()
-            )
+            # WORKAROUND: Tool.from_google_search_retrieval creates "google_search_retrieval"
+            # which gemini-2.5-flash rejects (wants "google_search").
+            self.grounding_tool = Tool.from_dict({"google_search": {}})
             
             self.model = GenerativeModel("gemini-2.5-flash")
             logger.info("Vertex AI Anomaly Agent initialized.")

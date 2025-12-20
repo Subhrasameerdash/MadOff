@@ -125,7 +125,8 @@ class BikeShieldPipeline:
             # Extract key metrics for structured columns
             bike_model = result.get("parsing", {}).get("bike_model", "Unknown")
             total_claimed = result.get("payout", {}).get("summary", {}).get("total_claimed_amount", 0.0)
-            total_payable = result.get("payout", {}).get("summary", {}).get("total_payable_amount", 0.0)
+            # KEY FIX: output key is 'final_payable_amount', not 'total_payable_amount'
+            total_payable = result.get("payout", {}).get("summary", {}).get("final_payable_amount", 0.0)
             verdict = result.get("investigation", {}).get("final_recommendation", "REVIEW")
             
             # Prepare row

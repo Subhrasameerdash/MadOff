@@ -92,6 +92,7 @@ class PolicyAgent:
             })
         
         # Final calculation
+        total_claimed_all = sum(item["original_claim"] for item in payout_details)
         total_payable_before_deductible = sum(item["payable_after_dep"] for item in payout_details)
         final_payable = max(0, total_payable_before_deductible - self.deductible)
         
@@ -99,6 +100,7 @@ class PolicyAgent:
             "bike_model": bike_model,
             "payout_breakdown": payout_details,
             "summary": {
+                "total_claimed_amount": round(total_claimed_all, 2),
                 "total_verified_value": round(total_verified_amount, 2),
                 "total_depreciation": round(total_depreciation, 2),
                 "subtotal_after_depreciation": round(total_payable_before_deductible, 2),
