@@ -19,11 +19,13 @@ DEPRECIATION_RULES = {
     "fibre": 0.30,
     "glass": 0.00,
     "metal": 0.10,  # Age-based, default 10%
+    "labor": 0.00,
     "default": 0.10 # Fallback
 }
 
 # Keywords to classify parts by material
 MATERIAL_KEYWORDS = {
+    "labor": ["labor", "service", "fitting", "repair", "charge", "machining", "alignment", "lathe"],
     "plastic": ["visor", "mudguard", "indicator", "cover", "panel", "fairing", "dashboard"],
     "glass": ["headlight", "taillight", "mirror glass", "windshield"],
     "rubber": ["tyre", "tire", "tube", "seal", "grommet", "bush"],

@@ -86,7 +86,7 @@ if uploaded_file is not None:
     
     with col1:
         st.subheader("Claim Document")
-        st.image(image, caption='Uploaded Bill', use_column_width=True)
+        st.image(image, caption='Uploaded Bill', use_container_width=True)
 
     with col2:
         st.subheader("Investigation Results")
@@ -153,6 +153,19 @@ if uploaded_file is not None:
                     
                     with st.expander("📄 View Full Investigation Report", expanded=True):
                         st.markdown(investigation_result.get('investigation_report', ''))
+
+                    # LOGGING SEAM
+                    # Construct result object for BigQuery
+                    pipeline_result = {
+                        "input_file": uploaded_file.name,
+                        "ingestion": ingestion_result,
+                        "parsing": parsing_result,
+                        "audit": audit_result,
+                        "payout": payout_result,
+                        "investigation": investigation_result
+                    }
+                    orchestrator.log_to_bigquery(pipeline_result)
+                    st.toast("Result logged to BigQuery Database 💾")
 
                 except Exception as e:
                     st.error(f"Pipeline Error: {e}")

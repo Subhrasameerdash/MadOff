@@ -48,15 +48,41 @@ class AnomalyAgent:
             logger.info(f"Starting Anomaly Detection for {bike_model}. Total Line Items: {len(line_items)}")
             
             parts_to_check = [item for item in line_items if item.get("type") == "Part"]
+            others = [item for item in line_items if item.get("type") != "Part"]
             
-            # FALLBACK: If strict filtering returns nothing, check everything!
-            if not parts_to_check and line_items:
-                logger.warning("No items tagged as 'Part'. Falling back to auditing ALL line items.")
-                parts_to_check = line_items
+            # Prepare "others" (Labor, etc.) as already verified/skipped
+            other_items_audit = []
+            for item in others:
+                other_items_audit.append({
+                    "item_name": item.get("item_name"),
+                    "claimed_price": item.get("unit_price"),
+                    "market_price": item.get("unit_price"), # Assume valid
+                    "source_url": "N/A (Non-Part)",
+                    "inflation_pct": 0.0,
+                    "status": "Verified",
+                    "reasoning": f"Item type '{item.get('type')}' skipped for market price check."
+                })
+
+            # FALLBACK: If strict filtering returns nothing AND we have no others, check everything!
+            # But if we have others (Labor), we might just verify 0 parts. 
+            # If parts list is empty but others exist, we proceed with empty parts list.
+            if not parts_to_check and not others and line_items:
+                 # If everything was filtered out somehow (shouldn't happen with the logic above), fallback to all
+                 parts_to_check = line_items
+
+            if not parts_to_check and not other_items_audit:
+                logger.warning("Skipped: No items to verify.")
+                return {"status": "Skipped", "reason": "No items to verify", "audit_report": []}
             
+            # If no parts to check (but we have others), return early with just others
             if not parts_to_check:
-                logger.warning("Skipped: No parts to verify (List empty).")
-                return {"status": "Skipped", "reason": "No parts to verify", "audit_report": []}
+                 return {
+                    "bike_model": bike_model,
+                    "audit_report": other_items_audit,
+                    "grounding_metadata": {}
+                }
+
+            parts_list_str = json.dumps(parts_to_check, indent=2)
     
             parts_list_str = json.dumps(parts_to_check, indent=2)
             
@@ -120,10 +146,15 @@ class AnomalyAgent:
                 if hasattr(candidate, 'grounding_metadata'):
                     # Convert to string or dict representation as needed
                     metadata = str(candidate.grounding_metadata)
+
+            # Combine verified parts with non-part items (Labor, etc.)
+            full_audit_report = audit_report + other_items_audit
+            
+            logger.info(f"Anomaly detection complete. Parts verified: {len(audit_report)}, Others: {len(other_items_audit)}")
     
             return {
                 "bike_model": bike_model,
-                "audit_report": audit_report,
+                "audit_report": full_audit_report,
                 "grounding_metadata": metadata
             }
     
