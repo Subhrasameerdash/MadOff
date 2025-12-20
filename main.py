@@ -16,6 +16,7 @@ from agents.parsing_agent import ParsingAgent
 from agents.anomaly_agent import AnomalyAgent
 from agents.policy_agent import PolicyAgent
 from agents.investigator_agent import InvestigatorAgent
+from agents.email_agent import EmailAgent
 
 # Force UTF-8 for Windows Console
 sys.stdout.reconfigure(encoding='utf-8')
@@ -39,6 +40,7 @@ class BikeShieldPipeline:
         self.anomaly = AnomalyAgent()
         self.policy = PolicyAgent()
         self.investigator = InvestigatorAgent()
+        self.email = EmailAgent()
         
         # BigQuery Setup
         self.project_id = os.getenv("GCP_PROJECT_ID")

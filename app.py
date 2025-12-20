@@ -42,6 +42,7 @@ st.markdown("---")
 with st.sidebar:
     st.header("Upload Claim Document")
     uploaded_file = st.file_uploader("Choose an image...", type=['jpg', 'jpeg', 'png'])
+    recipient_email = st.text_input("📩 Email Report To (Optional)")
     
     st.markdown("### Pipeline Status")
     status_ingest = st.empty()
@@ -166,6 +167,15 @@ if uploaded_file is not None:
                     }
                     orchestrator.log_to_bigquery(pipeline_result)
                     st.toast("Result logged to BigQuery Database 💾")
+
+                    # Email Notification
+                    if recipient_email:
+                        with st.spinner(f"Sending report to {recipient_email}..."):
+                            email_status = orchestrator.email.send_report(recipient_email, pipeline_result)
+                            if email_status.get("status") == "Success":
+                                st.toast("Email sent successfully! 📧")
+                            else:
+                                st.error(f"Email failed: {email_status.get('error')}")
 
                 except Exception as e:
                     st.error(f"Pipeline Error: {e}")
