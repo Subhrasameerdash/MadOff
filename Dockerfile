@@ -1,23 +1,27 @@
-# Use official Python runtime as a parent image
-FROM python:3.11-slim
+# Use official lightweight Python image
+FROM python:3.10-slim
 
-# Set the working directory in the container
+# Set working directory
 WORKDIR /app
 
-# Install system dependencies (if any needed for Pillow/others)
-# RUN apt-get update && apt-get install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
+# Install system dependencies (if any needed for Pillow/etc)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first to leverage Docker cache
+# Copy requirements first for cache optimization
 COPY requirements.txt .
-
-# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of the application code
+# Copy application code
 COPY . .
 
-# Cloud Run expects the app to listen on port 8080 by default
+# Expose the port (Streamlit defaults to 8501)
+EXPOSE 8080
+
+# Environment variables (Defaults, override at runtime)
 ENV PORT=8080
 
-# Run the web service on container startup
-CMD ["python", "api.py"]
+# Command to run the application
+# We use 'sh' to allow binding to the $PORT variable required by Cloud Run
+CMD streamlit run app.py --server.port=$PORT --server.address=0.0.0.0
