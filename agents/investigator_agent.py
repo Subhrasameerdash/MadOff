@@ -1,5 +1,5 @@
-import vertexai
-from vertexai.generative_models import GenerativeModel
+import google.adk
+from google.adk import Agent
 import json
 import logging
 import os
@@ -16,18 +16,21 @@ class InvestigatorAgent:
         self.project_id = project_id or os.getenv("GCP_PROJECT_ID")
         self.location = location or os.getenv("GCP_LOCATION", "us-central1")
         
-        if not self.project_id:
-            logger.warning("GCP_PROJECT_ID not found.")
-            # We allow it to fail later or handle gracefully
+        # Configure the default project/location for ADK if needed environment variables are set.
+        # ADK usually picks up GOOGLE_APPLICATION_CREDENTIALS or standard env vars.
         
         try:
-            vertexai.init(project=self.project_id, location=self.location)
-            # Using Gemini 2.5 Flash for fast summarization
-            self.model = GenerativeModel('gemini-2.5-flash')
-            logger.info("Vertex AI Investigator Agent initialized.")
+            # Initialize the ADK Agent
+            # Using Gemini 2.0 Flash (or 1.5/2.5 as per availability)
+            self.agent = Agent(
+                name="investigator",
+                model="gemini-2.0-flash-exp", # Using the model version commonly available in ADK
+                instruction="You are a Senior Insurance Investigator (Copilot) for BikeShield."
+            )
+            logger.info("Google ADK Investigator Agent initialized.")
         except Exception as e:
-            logger.error(f"Failed to init Vertex AI: {e}")
-            self.model = None
+            logger.error(f"Failed to init Google ADK Agent: {e}")
+            self.agent = None
 
     def generate_investigation_report(self, audit_data, payout_data):
         """
@@ -35,8 +38,8 @@ class InvestigatorAgent:
         into a cohesive narrative for the Claims Officer.
         """
         try:
-            if not self.model:
-                return {"error": "Vertex AI Model not initialized."}
+            if not self.agent:
+                return {"error": "Google ADK Agent not initialized."}
                 
             bike_model = audit_data.get("bike_model", "Unknown")
             
@@ -77,7 +80,8 @@ class InvestigatorAgent:
             Tone: Professional, Objective, Fact-based.
             """
             
-            response = self.model.generate_content(prompt)
+            # ADK Agent call
+            response = self.agent.generate_response(prompt)
             report_text = response.text
             
             logger.info("Investigation report generated successfully.")
@@ -107,7 +111,7 @@ class InvestigatorAgent:
 
 if __name__ == "__main__":
     agent = InvestigatorAgent()
-    if agent.model:
-        print("Vertex AI Investigator Copilot Initialized.")
+    if agent.agent:
+        print("Google ADK Investigator Copilot Initialized.")
     else:
         print("Using Mock/Offline Mode.")

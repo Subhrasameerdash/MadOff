@@ -1,6 +1,6 @@
 import os
-import vertexai
-from vertexai.generative_models import GenerativeModel, Part
+import google.adk
+from google.adk import Agent
 import json
 import logging
 from PIL import Image
@@ -17,45 +17,41 @@ class ParsingAgent:
         self.project_id = project_id or os.getenv("GCP_PROJECT_ID")
         self.location = location or os.getenv("GCP_LOCATION", "us-central1")
         
-        if not self.project_id:
-            logger.warning("GCP_PROJECT_ID not found in environment. Vertex AI Init might fail.")
-            # For local testing without Vertex, we might want to keep the old path?
-            # But the goal is migration. We will enforce Vertex.
-        
         try:
-            vertexai.init(project=self.project_id, location=self.location)
-            self.model = GenerativeModel("gemini-2.0-flash-exp")
-            logger.info(f"Initialized Vertex AI with Project: {self.project_id}, Loc: {self.location}")
+            # Initialize the ADK Agent
+            self.agent = Agent(
+                name="parser",
+                model="gemini-2.0-flash-exp",
+                instruction="You are an expert OCR specialist for bike repair insurance claims."
+            )
+            logger.info("Google ADK Parsing Agent initialized.")
         except Exception as e:
-            logger.error(f"Failed to initialize Vertex AI: {e}")
-            self.model = None
+            logger.error(f"Failed to initialize Google ADK Agent: {e}")
+            self.agent = None
 
     def parse_bill(self, image_path):
         """
-        Sends the image to Gemini (Vertex AI) to extract structured data.
+        Sends the image to Agent to extract structured data.
         Returns a JSON object with Bike Model, Date, and Line Items.
         """
         try:
-            if not self.model:
-                return {"error": "Vertex AI Model not initialized. Check GCP_PROJECT_ID."}
+            if not self.agent:
+                return {"error": "Google ADK Agent not initialized."}
 
             if not os.path.exists(image_path):
                 return {"error": "File not found"}
             
             logger.info(f"Parsing bill: {image_path}")
             
-            # Determine mime_type
-            ext = os.path.splitext(image_path)[1].lower()
-            mime_type = "image/png" if ext == ".png" else "image/jpeg"
-            
-            # Read file bytes for Vertex AI Part
-            with open(image_path, "rb") as f:
-                image_bytes = f.read()
-                
-            image_part = Part.from_data(data=image_bytes, mime_type=mime_type)
+            # With ADK (and underlying genai SDKs), we can often pass the PIL image directly
+            # or the path if the library supports it. To be safe/standard with PIL:
+            try:
+                img = Image.open(image_path)
+            except Exception as img_err:
+                 return {"error": f"Failed to load image: {img_err}"}
+
             
             prompt = """
-            You are an expert OCR specialist for bike repair insurance claims.
             Analyze this bike repair bill image and extract the following data in strict JSON format:
             
             1. "bike_model": The model of the bike (e.g., "Honda Activa 6G", "Royal Enfield Classic 350"). If not found, use "Unknown".
@@ -71,7 +67,9 @@ class ParsingAgent:
             Output ONLY the valid JSON string. Do not use Markdown code blocks.
             """
             
-            response = self.model.generate_content([prompt, image_part])
+            # Passing text and image to generate_response
+            # ADK usually accepts a list of content parts
+            response = self.agent.generate_response([prompt, img])
             
             # Clean up response if it contains markdown ticks
             raw_text = response.text.replace("```json", "").replace("```", "").strip()
@@ -87,7 +85,7 @@ class ParsingAgent:
 if __name__ == "__main__":
     # Test stub
     agent = ParsingAgent()
-    if agent.model:
-        print("Vertex AI Parsing Agent Initialized Successfully.")
+    if agent.agent:
+        print("Google ADK Parsing Agent Initialized Successfully.")
     else:
         print("Using Mock/Offline Mode due to missing config.")

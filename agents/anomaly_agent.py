@@ -1,5 +1,5 @@
-import vertexai
-from vertexai.generative_models import GenerativeModel, Tool, grounding
+import google.adk
+from google.adk import Agent
 import json
 import logging
 import os
@@ -16,31 +16,31 @@ class AnomalyAgent:
         self.project_id = project_id or os.getenv("GCP_PROJECT_ID")
         self.location = location or os.getenv("GCP_LOCATION", "us-central1")
         
-        if not self.project_id:
-            logger.warning("GCP_PROJECT_ID not found.")
-        
         try:
-            vertexai.init(project=self.project_id, location=self.location)
+            # Initialize the ADK Agent with Google Search grounding
+            # We use GenerateContentConfig to pass native GenAI tool configurations
+            from google.genai.types import Tool, GoogleSearch, GenerateContentConfig
             
-            # Define Google Search Tool for Grounding (Vertex AI SDK)
-            # WORKAROUND: Tool.from_google_search_retrieval creates "google_search_retrieval"
-            # which gemini-2.5-flash rejects (wants "google_search").
-            self.grounding_tool = Tool.from_dict({"google_search": {}})
-            
-            self.model = GenerativeModel("gemini-2.5-flash")
-            logger.info("Vertex AI Anomaly Agent initialized.")
+            self.agent = Agent(
+                name="anomaly_detector",
+                model="gemini-2.0-flash-exp",
+                generate_content_config=GenerateContentConfig(
+                    tools=[Tool(google_search=GoogleSearch())]
+                )
+            )
+            logger.info("Google ADK Anomaly Agent initialized.")
             
         except Exception as e:
-            logger.error(f"Failed to init Vertex AI: {e}")
-            self.model = None
+            logger.error(f"Failed to init Google ADK Agent: {e}")
+            self.agent = None
 
     def verify_prices(self, extracted_data):
         """
         Takes the JSON output from Agent 2 and verifies prices using Google Search.
         """
         try:
-            if not self.model:
-                return {"error": "Vertex AI Model not initialized."}
+            if not self.agent:
+                return {"error": "Google ADK Agent not initialized."}
                 
             bike_model = extracted_data.get("bike_model", "Unknown Bike")
             line_items = extracted_data.get("line_items", [])
@@ -63,18 +63,13 @@ class AnomalyAgent:
                     "reasoning": f"Item type '{item.get('type')}' skipped for market price check."
                 })
 
-            # FALLBACK: If strict filtering returns nothing AND we have no others, check everything!
-            # But if we have others (Labor), we might just verify 0 parts. 
-            # If parts list is empty but others exist, we proceed with empty parts list.
             if not parts_to_check and not others and line_items:
-                 # If everything was filtered out somehow (shouldn't happen with the logic above), fallback to all
                  parts_to_check = line_items
 
             if not parts_to_check and not other_items_audit:
                 logger.warning("Skipped: No items to verify.")
                 return {"status": "Skipped", "reason": "No items to verify", "audit_report": []}
             
-            # If no parts to check (but we have others), return early with just others
             if not parts_to_check:
                  return {
                     "bike_model": bike_model,
@@ -82,8 +77,6 @@ class AnomalyAgent:
                     "grounding_metadata": {}
                 }
 
-            parts_list_str = json.dumps(parts_to_check, indent=2)
-    
             parts_list_str = json.dumps(parts_to_check, indent=2)
             
             prompt = f"""
@@ -116,12 +109,9 @@ class AnomalyAgent:
             Provide ONLY the JSON output.
             """
             
-            logger.info("Querying Gemini with Google Search grounding...")
+            logger.info("Querying Google ADK Agent with Google Search grounding...")
             
-            response = self.model.generate_content(
-                prompt,
-                tools=[self.grounding_tool]
-            )
+            response = self.agent.generate_response(prompt)
             
             # Clean response text
             raw_text = response.text.replace("```json", "").replace("```", "").strip()
@@ -139,13 +129,18 @@ class AnomalyAgent:
     
             logger.info("Anomaly detection with Google Search complete.")
             
-            # Extract grounding metadata if available (Vertex SDK)
+            # Extract grounding metadata if available
             metadata = {}
-            if hasattr(response, 'candidates') and response.candidates:
-                candidate = response.candidates[0]
-                if hasattr(candidate, 'grounding_metadata'):
-                    # Convert to string or dict representation as needed
-                    metadata = str(candidate.grounding_metadata)
+            # Check how ADK exposes metadata. Usually on the response object or candidates.
+            # We'll try to extract safely.
+            try:
+                if hasattr(response, 'candidates') and response.candidates:
+                    candidate = response.candidates[0]
+                    if hasattr(candidate, 'grounding_metadata'):
+                        metadata = str(candidate.grounding_metadata)
+            except Exception:
+                pass
+
 
             # Combine verified parts with non-part items (Labor, etc.)
             full_audit_report = audit_report + other_items_audit
@@ -164,7 +159,7 @@ class AnomalyAgent:
 
 if __name__ == "__main__":
     agent = AnomalyAgent()
-    if agent.model:
-        print("Vertex AI Anomaly Agent Initialized.")
+    if agent.agent:
+        print("Google ADK Anomaly Agent Initialized.")
     else:
         print("Using Mock/Offline Mode.")
